@@ -88,6 +88,14 @@ jobs:
           version: ${{ env.QT_VERSION }}
           cache: true
 
+      # Qt 6.8.3's qyieldcpu.h calls the ARM __yield() intrinsic without
+      # including <arm_acle.h>; Xcode 26's clang rejects that as an implicit
+      # declaration. Force-include the header for every C++ compile (cc-rs
+      # reads CXXFLAGS). Drop this once QT_VERSION has the upstream fix.
+      - name: Work around Qt/Xcode 26 __yield error
+        if: runner.os == 'macOS'
+        run: echo "CXXFLAGS=-include arm_acle.h" >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
