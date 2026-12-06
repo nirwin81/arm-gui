@@ -1,0 +1,44 @@
+error: -dr can only be used with -dd
+
+Usage: arm (-sf <FILE> | -sd <DIR>) (-c | -cd | -w <N>)... [-sr <N>] [-dd <DIR> [-dr]] [-t] [-l]
+       arm -l
+
+Source (exactly one required, unless only -l is given):
+  -sf <FILE>   Source file to process
+  -sd <DIR>    Source directory to process (searched recursively)
+
+Actions:
+  -c           Check the rating stored in each file and report which
+               audio player(s) most likely set it.
+               Cannot be combined with -cd
+  -cd          Check the ratings stored in each file and report any
+               files that contain ratings that do no match each other,
+               what those ratings are and which audio player(s) most 
+               likely set them.
+               Report only: printed first, before any file is changed,
+               Cannot be combined with -c.
+  -w <N>       Write each file's rating to location number N (see -l),
+               converting it to that location's rating scale. The
+               original file is updated, then checked for integrity;
+               if the check fails the original is restored
+  -l           List every known rating location with its number
+               (printed first when combined with -c, -cd or -w)
+
+Options:
+  -sr <N>      Only use the rating from location number N (see -l).
+               With -w this is the rating that gets converted; without
+               it, ratings from all other locations are used; if they
+               disagree, the first one found is used
+  -dd <DIR>    With -w: save modified files under DIR instead of
+               changing the originals. With -sd, the source folder
+               structure is recreated under DIR. Files that already
+               exist in DIR are skipped unless -dr is given
+  -dr          With -dd: replace files that already exist in DIR
+  -t           Test run, with -w: go through the whole process,
+               writing each rating to a temporary copy and checking
+               it, but change no files; the summary shows what a real
+               run would most likely do
+
+Other:
+  -h, --help     Show this help
+  -V, --version  Show the version

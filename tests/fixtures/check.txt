@@ -1,0 +1,33 @@
+tests/audio/A/one.flac
+  Vorbis comment FMPS_RATING
+    Rating : ****- (4/5)  [raw value: 0.8]
+    Likely set by: Clementine, Strawberry, Amarok
+  Vorbis comment RATING
+    Rating : *---- (1/5)  [raw value: 20]
+    Likely set by: MusicBee, MediaMonkey
+
+tests/audio/A/two.flac
+  Vorbis comment RATING
+    Rating : ****- (4/5)  [raw value: 80]
+    Likely set by: MusicBee, MediaMonkey
+
+tests/audio/B/broken.mp3
+  error: failed to parse Mpeg file
+
+tests/audio/B/norating.mp3
+  No rating found.
+
+tests/audio/B/three.mp3
+  ID3v2 TXXX:RATING
+    Rating : ***-- (3/5)  [raw value: 3]
+    Likely set by: foobar2000, Mp3tag
+  ID3v2 TXXX:FMPS_RATING
+    Rating : ***-- (3/5)  [raw value: 0.6]
+    Likely set by: Clementine, Strawberry, Amarok
+
+Summary
+  Files processed            5
+  Could not be read          1
+  With a rating              3
+  Without a rating           1
+  Exit code                  1  (finished with errors)

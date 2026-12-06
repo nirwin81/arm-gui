@@ -1,0 +1,6 @@
+target/
+/bundle/
+/dist/
+.qmlls.ini
+smoke-*.png
+smoke.log

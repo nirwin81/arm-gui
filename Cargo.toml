@@ -1,0 +1,77 @@
+[package]
+name = "arm-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Qt desktop front-end for the arm audio-rating tool"
+license = "GPL-3.0-or-later"
+authors = ["nirwin81"]
+readme = "README.md"
+repository = "https://github.com/nirwin81/arm-gui"
+
+[dependencies]
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }
+embed-resource = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# ---------------------------------------------------------------------------
+# Linux packages. Built by scripts/package-linux.sh (see .github/workflows).
+# Both use the distribution's Qt 6, so a package works on the release it was
+# built on and newer ones: .deb on Debian 13 / Ubuntu 25.04 and later, .rpm on
+# Fedora 43 and later. The bundled arm is kept off PATH so it can't clash
+# with arm's own package.
+
+[package.metadata.deb]
+name = "arm-gui"
+maintainer = "nirwin81 <InfiniteSnails@gmail.com>"
+copyright = "nirwin81"
+license-file = ["LICENSE", "0"]
+section = "sound"
+priority = "optional"
+extended-description = """\
+arm-gui shows every rating stored in your audio files, guesses which player \
+wrote each one, finds files whose ratings disagree, and converts ratings from \
+one player's format to another, with an integrity check after every write. \
+It is a front-end for the arm command-line tool, which is included."""
+depends = "$auto, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-layouts, qml6-module-qtquick-dialogs, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-workerscript, qml6-module-qtcore, qt6-qpa-plugins"
+recommends = "qt6-wayland"
+assets = [
+    ["target/release/arm-gui", "usr/bin/", "755"],
+    ["bundle/bin/arm", "usr/lib/arm-gui/arm", "755"],
+    ["packaging/linux/io.github.nirwin81.ArmGui.desktop", "usr/share/applications/", "644"],
+    ["packaging/linux/io.github.nirwin81.ArmGui.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["resources/arm-gui.png", "usr/share/icons/hicolor/256x256/apps/io.github.nirwin81.ArmGui.png", "644"],
+    ["packaging/icons/arm-gui.png", "usr/share/icons/hicolor/512x512/apps/io.github.nirwin81.ArmGui.png", "644"],
+    ["README.md", "usr/share/doc/arm-gui/README.md", "644"],
+    ["bundle/ARM-SOURCE.txt", "usr/share/doc/arm-gui/ARM-SOURCE.txt", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "arm-gui"
+summary = "Inspect, compare and convert the ratings stored in audio files"
+assets = [
+    { source = "target/release/arm-gui", dest = "/usr/bin/arm-gui", mode = "755" },
+    { source = "bundle/bin/arm", dest = "/usr/libexec/arm-gui/arm", mode = "755" },
+    { source = "packaging/linux/io.github.nirwin81.ArmGui.desktop", dest = "/usr/share/applications/io.github.nirwin81.ArmGui.desktop", mode = "644" },
+    { source = "packaging/linux/io.github.nirwin81.ArmGui.metainfo.xml", dest = "/usr/share/metainfo/io.github.nirwin81.ArmGui.metainfo.xml", mode = "644" },
+    { source = "resources/arm-gui.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.nirwin81.ArmGui.png", mode = "644" },
+    { source = "packaging/icons/arm-gui.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.nirwin81.ArmGui.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/arm-gui/LICENSE", mode = "644", doc = true },
+    { source = "bundle/ARM-LICENSE.txt", dest = "/usr/share/licenses/arm-gui/ARM-LICENSE.txt", mode = "644", doc = true },
+    { source = "README.md", dest = "/usr/share/doc/arm-gui/README.md", mode = "644", doc = true },
+    { source = "bundle/ARM-SOURCE.txt", dest = "/usr/share/doc/arm-gui/ARM-SOURCE.txt", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+qt6-qtdeclarative = "*"
+qt6-qtwayland = "*"

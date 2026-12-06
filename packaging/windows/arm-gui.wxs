@@ -1,0 +1,59 @@
+<!--
+  Windows installer for arm-gui (WiX v5).
+
+  Installs everything in StageDir (arm-gui.exe, the bundled arm.exe and the Qt
+  files windeployqt gathered) to Program Files\arm-gui, and adds a Start Menu
+  shortcut. Built by .github/workflows/build.yml:
+
+    wix build packaging/windows/arm-gui.wxs -arch x64 -d Version=0.1.0
+      -d StageDir=<staging folder> -d IconFile=packaging/icons/arm-gui.ico -o arm-gui.msi
+
+  UpgradeCode must never change: it is how a newer version replaces an older one.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="arm-gui"
+           Manufacturer="nirwin81"
+           Version="$(Version)"
+           UpgradeCode="3529A3D9-CAA4-49C7-B9DE-B6781561CB08"
+           Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of arm-gui is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="arm_gui.ico" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="arm_gui.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/nirwin81/arm-gui" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/nirwin81/arm-gui/issues" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="arm-gui" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="MainExecutable">
+        <File Id="ArmGuiExe" Source="$(StageDir)\arm-gui.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut"
+                    Directory="ProgramMenuFolder"
+                    Name="arm-gui"
+                    Description="Inspect, compare and convert the ratings stored in audio files"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="arm_gui.ico"
+                    Advertise="yes" />
+        </File>
+      </Component>
+    </DirectoryRef>
+
+    <!-- Everything else windeployqt staged (Qt DLLs, plugins, QML modules), plus arm.exe. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(StageDir)\**">
+        <Exclude Files="$(StageDir)\arm-gui.exe" />
+      </Files>
+    </ComponentGroup>
+  </Package>
+</Wix>

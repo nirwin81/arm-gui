@@ -1,0 +1,41 @@
+TEST RUN: no files will be changed.
+Writing ratings to location 6: Vorbis comment FMPS_RATING (Clementine, Strawberry, Amarok)
+
+tests/audio/A/one.flac
+  Write  : would write 1/5 from Vorbis comment RATING -> location 6 as 0.2
+  Test   : rating written to a temporary copy; your file was not changed
+  Integrity check: passed
+    [ok]     file re-reads (strict parsing)
+    [ok]     audio properties unchanged
+    [ok]     audio data unchanged (FLAC frames, 2.3 KB compared)
+    [ok]     other metadata unchanged
+    [ok]     rating reads back as 0.2
+
+tests/audio/A/two.flac
+  Write  : would write 4/5 from Vorbis comment RATING -> location 6 as 0.8
+  Test   : rating written to a temporary copy; your file was not changed
+  Integrity check: passed
+    [ok]     file re-reads (strict parsing)
+    [ok]     audio properties unchanged
+    [ok]     audio data unchanged (FLAC frames, 2.3 KB compared)
+    [ok]     other metadata unchanged
+    [ok]     rating reads back as 0.8
+
+tests/audio/B/broken.mp3
+  error: failed to parse Mpeg file
+
+tests/audio/B/norating.mp3
+  Write  : skipped - Mpeg files can't store Vorbis comment tags
+
+tests/audio/B/three.mp3
+  Write  : skipped - Mpeg files can't store Vorbis comment tags
+
+Summary (TEST RUN: no files were changed; this is what a real run would do)
+  Files processed            5
+  Could not be read          1
+  Would be written           2  (integrity check passed on test copies; originals would be updated)
+  Already up to date         0
+  Skipped                    2
+      Mpeg files can't store Vorbis comment tags       2
+  Failed                     0
+  Exit code                  1  (finished with errors)

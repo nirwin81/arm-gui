@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=arm-gui
+GenericName=Audio Rating Manager
+Comment=Inspect, compare and convert the ratings stored in audio files
+Exec=arm-gui
+Icon=io.github.nirwin81.ArmGui
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=rating;stars;tags;id3;flac;music;
+StartupWMClass=arm-gui

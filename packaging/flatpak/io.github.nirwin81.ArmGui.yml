@@ -1,0 +1,77 @@
+# Flatpak manifest for arm-gui.
+#
+# Build and install locally (needs flatpak-builder and the Flathub remote):
+#   flatpak-builder --user --install --install-deps-from=flathub --force-clean \
+#     build-dir packaging/flatpak/io.github.nirwin81.ArmGui.yml
+#
+# The cargo-sources files list every crate so the build works offline, as
+# Flathub requires. Regenerate them whenever a Cargo.lock changes:
+#   python3 scripts/flatpak-cargo-sources.py Cargo.lock -o packaging/flatpak/cargo-sources.json
+#   (and the same for arm's Cargo.lock at the pinned tag -> arm-cargo-sources.json)
+#
+# For a Flathub submission, replace the arm-gui module's `dir` source with a
+# `git` source (url + tag + commit) of a released version.
+
+id: io.github.nirwin81.ArmGui
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: arm-gui
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # arm reads and rewrites the user's music files, which may be anywhere in
+  # the home folder or on external/mounted drives.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+
+modules:
+  # The arm command-line tool, installed next to arm-gui where it finds it.
+  - name: arm
+    buildsystem: simple
+    build-options:
+      env:
+        CARGO_HOME: /run/build/arm/cargo
+    build-commands:
+      - cargo --offline build --release --locked
+      - install -Dm755 target/release/arm /app/bin/arm
+      - install -Dm644 LICENSE /app/share/licenses/io.github.nirwin81.ArmGui/ARM-LICENSE
+    sources:
+      - type: git
+        url: https://github.com/nirwin81/arm.git
+        tag: v0.1.0
+        commit: 308fbaf463cbd279e5ea83b3d966ed53196bafcd
+      - arm-cargo-sources.json
+
+  - name: arm-gui
+    buildsystem: simple
+    build-options:
+      env:
+        CARGO_HOME: /run/build/arm-gui/cargo
+    build-commands:
+      - QMAKE=$(command -v qmake6 || command -v qmake) cargo --offline build --release --locked
+      - install -Dm755 target/release/arm-gui /app/bin/arm-gui
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 packaging/linux/${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - install -Dm644 resources/arm-gui.png /app/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
+      - install -Dm644 packaging/icons/arm-gui.png /app/share/icons/hicolor/512x512/apps/${FLATPAK_ID}.png
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - bundle
+          - dist
+          - build-dir
+          - .flatpak-builder
+      - cargo-sources.json

@@ -1,0 +1,19 @@
+Known rating locations (use the number with -sr):
+   1  ID3v2 POPM frame (MediaMonkey, Winamp, Windows Media Player, ...)
+   2  ID3v2 TXXX:FMPS_RATING (Clementine, Strawberry, Amarok)
+   3  ID3v2 TXXX:RATING:<identifier> (Quod Libet / Ex Falso)
+   4  ID3v2 TXXX:RATING (foobar2000, Mp3tag, MusicBee, MediaMonkey)
+   5  ID3v2 TXXX:<other field containing "rating">
+   6  Vorbis comment FMPS_RATING (Clementine, Strawberry, Amarok)
+   7  Vorbis comment RATING:<identifier> (Quod Libet / Ex Falso)
+   8  Vorbis comment RATING (foobar2000, Mp3tag, MusicBee, MediaMonkey)
+   9  Vorbis comment <other field containing "rating">
+  10  APE item FMPS_RATING (Clementine, Strawberry, Amarok)
+  11  APE item RATING:<identifier> (Quod Libet / Ex Falso)
+  12  APE item RATING (foobar2000, Mp3tag, MusicBee, MediaMonkey)
+  13  APE item <other field containing "rating">
+  14  MP4 'rate' atom (MediaMonkey, MusicBee, Mp3tag)
+  15  MP4 freeform atom ----:<mean>:FMPS_RATING (Clementine, Strawberry, Amarok)
+  16  MP4 freeform atom ----:<mean>:RATING:<identifier> (Quod Libet / Ex Falso)
+  17  MP4 freeform atom ----:<mean>:RATING (foobar2000, Mp3tag, MusicBee, MediaMonkey)
+  18  MP4 freeform atom ----:<mean>:<other field containing "rating">

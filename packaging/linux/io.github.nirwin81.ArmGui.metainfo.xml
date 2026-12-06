@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nirwin81.ArmGui</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>arm-gui</name>
+  <summary>Inspect, compare and convert the ratings in audio files</summary>
+  <developer id="io.github.nirwin81">
+    <name>nirwin81</name>
+  </developer>
+
+  <description>
+    <p>
+      Music players store star ratings inside audio files in many different ways.
+      arm-gui shows every rating stored in your files, guesses which player wrote
+      each one, finds files whose ratings disagree, and converts ratings from one
+      player's format to another.
+    </p>
+    <ul>
+      <li>Check a single file or a whole music library</li>
+      <li>List only the files whose ratings disagree</li>
+      <li>Convert ratings to the format your player reads, with an integrity check after every write</li>
+      <li>Test runs that change nothing, or save changed copies to another folder</li>
+      <li>Supports MP3, FLAC, Ogg, MP4/M4A, AAC, APE, WavPack, Musepack, WAV and AIFF</li>
+    </ul>
+    <p>
+      arm-gui is a front-end for the arm command-line tool, which is included.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.nirwin81.ArmGui.desktop</launchable>
+  <provides>
+    <binary>arm-gui</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/nirwin81/arm-gui</url>
+  <url type="bugtracker">https://github.com/nirwin81/arm-gui/issues</url>
+  <url type="vcs-browser">https://github.com/nirwin81/arm-gui</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Ratings found in each file, and the player that probably set them</caption>
+      <image>https://raw.githubusercontent.com/nirwin81/arm-gui/main/docs/screenshots/results.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A test run of converting ratings, with integrity checks</caption>
+      <image>https://raw.githubusercontent.com/nirwin81/arm-gui/main/docs/screenshots/write-test.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Run summary</caption>
+      <image>https://raw.githubusercontent.com/nirwin81/arm-gui/main/docs/screenshots/summary.png</image>
+    </screenshot>
+  </screenshots>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#f7c948</color>
+    <color type="primary" scheme_preference="dark">#5c4813</color>
+  </branding>
+
+  <content_rating type="oars-1.1"/>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <keywords>
+    <keyword>rating</keyword>
+    <keyword>stars</keyword>
+    <keyword>tags</keyword>
+    <keyword>music</keyword>
+  </keywords>
+
+  <releases>
+    <release version="0.1.0" date="2026-11-28">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>
