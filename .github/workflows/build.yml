@@ -96,6 +96,24 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "CXXFLAGS=-include arm_acle.h" >> "$GITHUB_ENV"
 
+      # Xcode 26's SDK no longer ships AGL.framework, but Qt 6.8.3's .prl/.pri
+      # files still list "-framework AGL" (unused by Qt itself), which
+      # cxx-qt-build passes to the linker: "ld: framework 'AGL' not found".
+      # Strip it from the installed Qt. Drop this with the step above.
+      - name: Work around Qt/Xcode 26 missing AGL framework
+        if: runner.os == 'macOS'
+        run: |
+          files=$(grep -rlE -- '-framework[[:space:]]+AGL' "$QT_ROOT_DIR/lib" "$QT_ROOT_DIR/mkspecs" \
+            --include='*.prl' --include='*.pri' --include='*.conf' || true)
+          for f in $files; do
+            echo "patching $f"
+            sed -E -i '' 's/-framework[[:space:]]+AGL//g' "$f"
+          done
+          if grep -rqE -- '-framework[[:space:]]+AGL' "$QT_ROOT_DIR/lib" "$QT_ROOT_DIR/mkspecs" \
+              --include='*.prl' --include='*.pri' --include='*.conf'; then
+            echo "::error::-framework AGL still present in Qt"; exit 1
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
