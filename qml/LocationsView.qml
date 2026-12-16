@@ -15,7 +15,8 @@ Pane {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: "Places a rating can be stored in a file, as reported by \"arm -l\". "
-                  + "Use these with \"Write\" and \"Only use the rating stored in\"."
+                  + "Use these with \"Write\" and \"Rating source\". Not every location applies to every "
+                  + "file type: when choosing per file type, only the ones that do are offered."
             opacity: 0.75
         }
         Label {

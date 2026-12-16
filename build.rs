@@ -10,6 +10,7 @@ const QML_FILES: &[&str] = &[
     "qml/SettingsDialog.qml",
     "qml/StatusBanner.qml",
     "qml/Badge.qml",
+    "qml/LocationPicker.qml",
 ];
 
 fn main() {

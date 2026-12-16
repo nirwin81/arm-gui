@@ -27,7 +27,7 @@ The Flatpak can read and change music anywhere in your home folder and on drives
 - **Builds the command for you.** Choose a file or folder (or drop one onto the window), then choose what to do:
   - check every file's ratings (`-c`)
   - list only files whose ratings disagree (`-cd`)
-  - write ratings to another location (`-w`), optionally reading from one location only (`-sr`), saving to another folder (`-dd`/`-dr`), or as a test run (`-t`)
+  - write ratings to another location (`-w`), optionally reading from one location only (`-sr`), either one location for all file types or a location per file type, saving to another folder (`-dd`/`-dr`), or as a test run (`-t`)
 
   Option combinations arm would reject are explained inline, and Run stays disabled until they're fixed. The exact command is shown and can be copied.
 - **Is careful with your files.** Turning on writing also turns on *Test run*. A run that would change original files in place asks for confirmation first, and offers a test run instead.

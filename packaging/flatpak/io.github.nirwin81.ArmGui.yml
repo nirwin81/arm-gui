@@ -49,8 +49,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/nirwin81/arm.git
-        tag: v0.1.0
-        commit: 308fbaf463cbd279e5ea83b3d966ed53196bafcd
+        tag: v0.1.1
+        commit: cc4d13d38ba5798a978de37a021df8c3cd078410
       - arm-cargo-sources.json
 
   - name: arm-gui

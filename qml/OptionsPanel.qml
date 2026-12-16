@@ -34,7 +34,25 @@ Pane {
             return []
         }
     }
-    readonly property var locationNames: locations.map(l => l.number + ".  " + l.label)
+    readonly property var formats: {
+        try {
+            return JSON.parse(controller.formatsJson || "[]")
+        } catch (e) {
+            return []
+        }
+    }
+
+    function loadPerType(json) {
+        try {
+            const v = JSON.parse(json || "{}")
+            return { byFormat: v.byFormat || {}, other: v.other || 0 }
+        } catch (e) {
+            return { byFormat: {}, other: 0 }
+        }
+    }
+    function savePerType(picker) {
+        return JSON.stringify({ byFormat: picker.byFormat, other: picker.otherNumber })
+    }
 
     // ---- option state -------------------------------------------------
     property bool sourceIsDir: settings.lastSourceIsDir
@@ -42,9 +60,7 @@ Pane {
     // 0 = none, 1 = -c, 2 = -cd
     property int checkMode: settings.checkMode
     property bool writeEnabled: false
-    property int writeIndex: 0
     property bool onlyEnabled: false
-    property int onlyIndex: 0
     property bool destEnabled: false
     property string destDir: settings.lastDest
     property bool replaceExisting: false
@@ -54,8 +70,8 @@ Pane {
         sourceIsDir: sourceIsDir,
         sourcePath: sourcePath,
         checkMode: ["none", "check", "checkDiff"][checkMode],
-        writeLocation: writeEnabled && locations.length > writeIndex ? locations[writeIndex].number : null,
-        onlyLocation: onlyEnabled && locations.length > onlyIndex ? locations[onlyIndex].number : null,
+        write: writeEnabled ? writePicker.plan : null,
+        only: onlyEnabled ? onlyPicker.plan : null,
         destDir: writeEnabled && destEnabled ? destDir : "",
         replaceExisting: writeEnabled && destEnabled && replaceExisting,
         testRun: writeEnabled && testRun
@@ -72,6 +88,15 @@ Pane {
     onSourceIsDirChanged: settings.lastSourceIsDir = sourceIsDir
     onCheckModeChanged: settings.checkMode = checkMode
     onDestDirChanged: settings.lastDest = destDir
+
+    Component.onCompleted: {
+        const w = loadPerType(settings.writePerTypeJson)
+        writePicker.byFormat = w.byFormat
+        writePicker.otherNumber = w.other
+        const o = loadPerType(settings.onlyPerTypeJson)
+        onlyPicker.byFormat = o.byFormat
+        onlyPicker.otherNumber = o.other
+    }
 
     function setSource(path, isDir) {
         sourceIsDir = isDir
@@ -90,8 +115,8 @@ Pane {
     // Used by the screenshot self-test only.
     function applyTestMode(mode) {
         if (mode === "cd") checkMode = 2
-        if (mode === "write") { checkMode = 0; writeEnabled = true; writeIndex = 5; testRun = true }
-        if (mode === "inplace") { checkMode = 0; writeEnabled = true; writeIndex = 5; testRun = false }
+        if (mode === "write") { checkMode = 0; writeEnabled = true; writePicker.perType = false; writePicker.allNumber = 6; testRun = true }
+        if (mode === "inplace") { checkMode = 0; writeEnabled = true; writePicker.perType = false; writePicker.allNumber = 6; testRun = false }
     }
 
     ColumnLayout {
@@ -202,13 +227,27 @@ Pane {
                                 root.testRun = true // safe default each time
                         }
                     }
-                    ComboBox {
+                    LocationPicker {
+                        id: writePicker
                         Layout.fillWidth: true
+                        Layout.leftMargin: 28
                         enabled: root.writeEnabled
-                        model: root.locationNames
-                        currentIndex: root.writeIndex
-                        onActivated: index => root.writeIndex = index
-                        displayText: currentText
+                        forWrite: true
+                        locations: root.locations
+                        formats: root.formats
+                        perType: root.settings.writePerType
+                        onPerTypeChanged: root.settings.writePerType = perType
+                        onByFormatChanged: root.settings.writePerTypeJson = root.savePerType(writePicker)
+                        onOtherNumberChanged: root.settings.writePerTypeJson = root.savePerType(writePicker)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 28
+                        visible: writePicker.perType && writePicker.perTypeAvailable && writePicker.expanded
+                        wrapMode: Text.Wrap
+                        opacity: 0.65
+                        font.pixelSize: 11
+                        text: "Files of a type set to \"Don't write\" are skipped."
                     }
                     CheckBox {
                         text: "Test run only, change no files  (-t)"
@@ -263,19 +302,25 @@ Pane {
                         checked: root.onlyEnabled
                         onToggled: root.onlyEnabled = checked
                     }
-                    ComboBox {
+                    LocationPicker {
+                        id: onlyPicker
                         Layout.fillWidth: true
+                        Layout.leftMargin: 28
                         enabled: root.onlyEnabled
-                        model: root.locationNames
-                        currentIndex: root.onlyIndex
-                        onActivated: index => root.onlyIndex = index
+                        locations: root.locations
+                        formats: root.formats
+                        perType: root.settings.onlyPerType
+                        onPerTypeChanged: root.settings.onlyPerType = perType
+                        onByFormatChanged: root.settings.onlyPerTypeJson = root.savePerType(onlyPicker)
+                        onOtherNumberChanged: root.settings.onlyPerTypeJson = root.savePerType(onlyPicker)
                     }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         opacity: 0.65
                         font.pixelSize: 11
-                        text: "Otherwise every location is read. When writing, if they disagree the first non-zero rating found is used."
+                        text: "Otherwise every location is read (also for file types set to \"Every location\"). "
+                              + "When writing, if they disagree the first non-zero rating found is used."
                     }
                 }
             }

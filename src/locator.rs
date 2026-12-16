@@ -4,6 +4,8 @@
 //! to its executable, or in `../lib/arm-gui/` for Linux packages), every
 //! directory on `PATH`, then the usual install locations.
 
+use crate::parser;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -108,6 +110,87 @@ pub fn find_arm(override_path: Option<&Path>) -> Option<ArmInfo> {
     })
 }
 
+/// The file extensions `arm` treats as audio (its `AUDIO_EXTENSIONS`), in the
+/// order the GUI lists them.
+pub const AUDIO_EXTENSIONS: &[&str] = &[
+    "mp3", "flac", "ogg", "oga", "opus", "spx", "m4a", "m4b", "m4p", "mp4", "aac", "ape", "wv",
+    "mpc", "wav", "aif", "aiff", "aifc",
+];
+
+/// An audio format and the rating locations `arm -lf` lists for it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Format {
+    /// arm's name for it, e.g. `Mp4`.
+    pub name: String,
+    /// What the GUI shows, e.g. `MP4 / M4A`.
+    pub title: String,
+    /// Every extension `arm` reads as this format, e.g. `m4a`, `mp4`.
+    pub exts: Vec<String>,
+    pub locations: Vec<parser::FormatLocation>,
+}
+
+fn format_title(name: &str) -> String {
+    match name {
+        "Mpeg" => "MP3",
+        "Flac" => "FLAC",
+        "Vorbis" => "Ogg Vorbis",
+        "Opus" => "Opus",
+        "Speex" => "Speex",
+        "Mp4" => "MP4 / M4A",
+        "Aac" => "AAC (raw)",
+        "Ape" => "Monkey's Audio",
+        "WavPack" => "WavPack",
+        "Mpc" => "Musepack",
+        "Wav" => "WAV",
+        "Aiff" => "AIFF",
+        other => other,
+    }
+    .to_string()
+}
+
+/// An extension and what `arm -lf` said about it (`None`: nothing usable).
+type ExtFormat = (String, Option<(String, Vec<parser::FormatLocation>)>);
+
+/// Ask `arm -lf <EXT>` about every audio extension and group the extensions
+/// by format. Empty when this arm doesn't support `-lf` (before 0.1.1).
+pub fn load_formats(arm: &Path) -> Vec<Format> {
+    let results: Vec<ExtFormat> = std::thread::scope(|s| {
+        let handles: Vec<_> = AUDIO_EXTENSIONS
+            .iter()
+            .map(|&ext| {
+                s.spawn(move || {
+                    let parsed = command(arm)
+                        .args(["-lf", ext])
+                        .output()
+                        .ok()
+                        .filter(|o| o.status.success())
+                        .and_then(|o| parser::parse_format_locations(&String::from_utf8_lossy(&o.stdout)));
+                    (ext.to_string(), parsed)
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    group_formats(results)
+}
+
+fn group_formats(results: Vec<ExtFormat>) -> Vec<Format> {
+    let mut formats: Vec<Format> = Vec::new();
+    for (ext, parsed) in results {
+        let Some((name, locations)) = parsed else { continue };
+        match formats.iter_mut().find(|f| f.name == name) {
+            Some(f) => f.exts.push(ext),
+            None => formats.push(Format {
+                title: format_title(&name),
+                name,
+                exts: vec![ext],
+                locations,
+            }),
+        }
+    }
+    formats
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +206,20 @@ mod tests {
         let dir = std::env::temp_dir();
         let c = candidates(Some(&dir));
         assert_eq!(c[0], dir.join(EXE_NAME));
+    }
+
+    #[test]
+    fn formats_group_by_name() {
+        let loc = |n| parser::FormatLocation { number: n, label: format!("L{n}"), read_only: false };
+        let f = group_formats(vec![
+            ("mp3".into(), Some(("Mpeg".into(), vec![loc(1)]))),
+            ("m4a".into(), Some(("Mp4".into(), vec![loc(14)]))),
+            ("xyz".into(), None),
+            ("mp4".into(), Some(("Mp4".into(), vec![loc(14)]))),
+        ]);
+        assert_eq!(f.len(), 2);
+        assert_eq!(f[0].title, "MP3");
+        assert_eq!(f[1].exts, vec!["m4a".to_string(), "mp4".into()]);
     }
 
     #[test]

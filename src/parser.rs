@@ -31,6 +31,42 @@ pub fn parse_locations(text: &str) -> Vec<Location> {
         .collect()
 }
 
+/// One rating location from `arm -lf <EXT>`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatLocation {
+    pub number: u32,
+    pub label: String,
+    /// Marked `[read only]`: can be read (`-sr`) but not written (`-w`).
+    pub read_only: bool,
+}
+
+/// Parse the output of `arm -lf <EXT>`: the format's name (e.g. `Flac`, from
+/// "(Flac format; ...)") and its locations.
+pub fn parse_format_locations(text: &str) -> Option<(String, Vec<FormatLocation>)> {
+    let first = text.lines().next()?;
+    if !first.starts_with("Known rating locations in ") {
+        return None;
+    }
+    let name = first.split_once('(')?.1.split_once(" format")?.0.trim().to_string();
+    let locations = parse_locations(text)
+        .into_iter()
+        .map(|l| {
+            let (label, read_only) = match l.label.strip_suffix("[read only]") {
+                Some(label) => (label.trim_end().to_string(), true),
+                None => (l.label, false),
+            };
+            FormatLocation { number: l.number, label, read_only }
+        })
+        .collect::<Vec<_>>();
+    (!name.is_empty() && !locations.is_empty()).then_some((name, locations))
+}
+
+/// Top-level lines `arm` prints before the files that are followed by an
+/// indented list (`-w` / `-sr` with a location per file type). They are part
+/// of the header, not file paths.
+const PLAN_HEADINGS: &[&str] = &["Writing ratings to:", "Only using rating:"];
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rating {
@@ -252,6 +288,14 @@ pub fn parse_report(text: &str) -> Report {
                 // Usage text etc. after a summary: ignore.
                 continue;
             }
+            if !seen_file && PLAN_HEADINGS.contains(&t) {
+                rep.header.push(t.to_string());
+                while let Some(n) = lines.get(i).filter(|n| indent(n) > 0 && !n.trim().is_empty()) {
+                    rep.header.push(n.trim().to_string());
+                    i += 1;
+                }
+                continue;
+            }
             // A file path is a top-level line followed by an indented line.
             let next_indented = lines
                 .get(i)
@@ -378,6 +422,15 @@ pub fn parse_report(text: &str) -> Report {
         }
     }
 
+    // Name the destination location in "Write" lines, using the location
+    // labels from the header ("Writing ratings to location 6: …").
+    let names = header_location_names(&rep.header);
+    for f in &mut rep.files {
+        if matches!(f.status, FileStatus::Written | FileStatus::WouldWrite | FileStatus::UpToDate) {
+            f.status_text = friendly_write_text(&f.status_text, &names);
+        }
+    }
+
     // Files that were only checked and have ratings stay "Rated" by default;
     // a file with neither ratings nor a status line is "Unrated".
     for f in &mut rep.files {
@@ -391,6 +444,69 @@ pub fn parse_report(text: &str) -> Report {
         }
     }
     rep
+}
+
+/// Location number -> short name (without the "(players…)" suffix), from
+/// header lines such as `Writing ratings to location 6: Vorbis comment
+/// FMPS_RATING (Clementine, Strawberry, Amarok)` or `.flac files: location
+/// 6: …`.
+fn header_location_names(header: &[String]) -> Vec<(String, String)> {
+    let mut names = Vec::new();
+    for line in header {
+        let Some(pos) = line.find("location ") else { continue };
+        let rest = &line[pos + "location ".len()..];
+        let Some((num, label)) = rest.split_once(':') else { continue };
+        let num = num.trim();
+        if num.is_empty() || !num.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let label = strip_players(label.trim());
+        if !label.is_empty() && !names.iter().any(|(n, _)| n == num) {
+            names.push((num.to_string(), label.to_string()));
+        }
+    }
+    names
+}
+
+/// `ID3v2 POPM frame (MediaMonkey, Winamp, ...)` -> `ID3v2 POPM frame`.
+fn strip_players(label: &str) -> &str {
+    match label.strip_suffix(')').and_then(|l| l.rfind(" (").map(|i| &l[..i])) {
+        Some(short) if !short.trim().is_empty() => short.trim_end(),
+        _ => label,
+    }
+}
+
+/// `would write 4/5 from Vorbis comment RATING -> location 6 as 0.8` ->
+/// `Would write 4/5 from Vorbis comment RATING to Vorbis comment FMPS_RATING
+/// (raw value 0.8)`. Text that doesn't match is returned unchanged.
+fn friendly_write_text(text: &str, names: &[(String, String)]) -> String {
+    let Some((src, dest)) = text.split_once(" -> location ") else {
+        return text.to_string();
+    };
+    let (num, raw) = match dest.split_once(" as ") {
+        Some((n, r)) => (n.trim(), Some(r.trim())),
+        None => (dest.trim(), None),
+    };
+    if num.is_empty() || !num.chars().all(|c| c.is_ascii_digit()) {
+        return text.to_string();
+    }
+    let dest_name = names
+        .iter()
+        .find(|(n, _)| n == num)
+        .map(|(_, l)| l.clone())
+        .unwrap_or_else(|| format!("location {num}"));
+    let mut out = String::new();
+    let mut chars = src.chars();
+    if let Some(c) = chars.next() {
+        out.extend(c.to_uppercase());
+        out.push_str(chars.as_str());
+    }
+    out.push_str(" to ");
+    out.push_str(&dest_name);
+    if let Some(raw) = raw.filter(|r| !r.is_empty()) {
+        out.push_str(&format!(" (raw value {raw})"));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -493,7 +609,10 @@ mod tests {
         assert!(!r.files[1].differs);
         let three = r.files.iter().find(|f| f.path.ends_with("three.mp3")).unwrap();
         assert_eq!(three.status, FileStatus::Written);
-        assert!(three.status_text.contains("-> location 1 as 128"));
+        assert_eq!(
+            three.status_text,
+            "3/5 from ID3v2 TXXX:RATING, ID3v2 TXXX:FMPS_RATING to ID3v2 POPM frame (raw value 128)"
+        );
         assert!(three.details.iter().any(|d| d.starts_with("Saved: ")));
         assert_eq!(row(&r.summary, "Skipped").children.len(), 2);
     }
@@ -504,6 +623,36 @@ mod tests {
         assert_eq!(r.errors, vec!["-dr can only be used with -dd".to_string()]);
         assert!(r.files.is_empty());
         assert!(!r.summary.present);
+    }
+
+    #[test]
+    fn format_locations() {
+        let (name, l) = parse_format_locations(&fixture("list_format_flac.txt")).unwrap();
+        assert_eq!(name, "Flac");
+        assert_eq!(l.len(), 8 + 1);
+        assert_eq!(l[5].number, 6);
+        assert!(!l[5].read_only);
+        assert_eq!(l[4].number, 5);
+        assert!(l[4].read_only);
+        assert_eq!(l[4].label, "ID3v2 TXXX:<other field containing \"rating\">");
+        // Usage errors (an older arm without -lf) give nothing.
+        assert_eq!(parse_format_locations(&fixture("usage_error.txt")), None);
+    }
+
+    #[test]
+    fn write_per_type_header() {
+        let r = parse_report(&fixture("write_per_type.txt"));
+        assert_eq!(r.header.len(), 7, "{:?}", r.header);
+        assert_eq!(r.header[1], "Only using rating:");
+        assert_eq!(r.header[6], "other files: skipped");
+        assert_eq!(r.files.len(), 2);
+        assert_eq!(r.files[0].status, FileStatus::WouldWrite);
+        assert_eq!(r.files[1].status, FileStatus::Skipped);
+        assert_eq!(r.files[1].status_text, "-w gives no location for .mp3 files");
+        assert_eq!(
+            r.files[0].status_text,
+            "Would write 1/5 from Vorbis comment RATING to Vorbis comment FMPS_RATING (raw value 0.2)"
+        );
     }
 
     #[test]

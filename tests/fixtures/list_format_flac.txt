@@ -1,0 +1,11 @@
+Known rating locations in .flac files (Flac format; use the number with -sr):
+   1  ID3v2 POPM frame (MediaMonkey, Winamp, Windows Media Player, ...)
+   2  ID3v2 TXXX:FMPS_RATING (Clementine, Strawberry, Amarok)
+   3  ID3v2 TXXX:RATING:<identifier> (Quod Libet / Ex Falso)
+   4  ID3v2 TXXX:RATING (foobar2000, Mp3tag, MusicBee, MediaMonkey)
+   5  ID3v2 TXXX:<other field containing "rating">  [read only]
+   6  Vorbis comment FMPS_RATING (Clementine, Strawberry, Amarok)
+   7  Vorbis comment RATING:<identifier> (Quod Libet / Ex Falso)
+   8  Vorbis comment RATING (foobar2000, Mp3tag, MusicBee, MediaMonkey)
+   9  Vorbis comment <other field containing "rating">  [read only]
+[read only]: checked by -c, -cd and -sr, but can't be the target of -w

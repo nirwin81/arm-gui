@@ -1,0 +1,30 @@
+TEST RUN: no files will be changed.
+Only using rating:
+  .mp3 files: location 2: ID3v2 TXXX:FMPS_RATING (Clementine, Strawberry, Amarok)
+  other files: every location
+Writing ratings to:
+  .flac files: location 6: Vorbis comment FMPS_RATING (Clementine, Strawberry, Amarok)
+  other files: skipped
+
+tests/audio/A/one.flac
+  Write  : would write 1/5 from Vorbis comment RATING -> location 6 as 0.2
+  Test   : rating written to a temporary copy; your file was not changed
+  Integrity check: passed
+    [ok]     file re-reads (strict parsing)
+    [ok]     audio properties unchanged
+    [ok]     audio data unchanged (FLAC frames, 2.3 KB compared)
+    [ok]     other metadata unchanged
+    [ok]     rating reads back as 0.2
+
+tests/audio/B/three.mp3
+  Write  : skipped - -w gives no location for .mp3 files
+
+Summary (TEST RUN: no files were changed; this is what a real run would do)
+  Files processed            2
+  Could not be read          0
+  Would be written           1  (integrity check passed on test copies; originals would be updated)
+  Already up to date         0
+  Skipped                    1
+      -w gives no location for .mp3 files       1
+  Failed                     0
+  Exit code                  0  (finished successfully)

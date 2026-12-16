@@ -27,6 +27,11 @@ ApplicationWindow {
         property bool lastSourceIsDir: true
         property string lastDest: ""
         property int checkMode: 1
+        // Per-file-type locations for -w and -sr: {byFormat: {Mpeg: 1, ...}, other: N}.
+        property bool writePerType: false
+        property string writePerTypeJson: ""
+        property bool onlyPerType: false
+        property string onlyPerTypeJson: ""
         property alias windowWidth: win.width
         property alias windowHeight: win.height
     }

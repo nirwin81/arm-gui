@@ -34,6 +34,9 @@ pub mod qobject {
         #[qproperty(bool, arm_found, cxx_name = "armFound")]
         #[qproperty(QString, searched_paths, cxx_name = "searchedPaths")]
         #[qproperty(QString, locations_json, cxx_name = "locationsJson")]
+        /// JSON list of `locator::Format`: the locations per audio format,
+        /// from `arm -lf`. Empty (`[]`) for an arm without `-lf`.
+        #[qproperty(QString, formats_json, cxx_name = "formatsJson")]
         #[qproperty(bool, running)]
         #[qproperty(i32, exit_code, cxx_name = "exitCode")]
         #[qproperty(QString, status_text, cxx_name = "statusText")]
@@ -125,6 +128,7 @@ pub struct ArmControllerRust {
     arm_found: bool,
     searched_paths: QString,
     locations_json: QString,
+    formats_json: QString,
     running: bool,
     exit_code: i32,
     status_text: QString,
@@ -144,6 +148,7 @@ impl Default for ArmControllerRust {
             arm_found: false,
             searched_paths: QString::default(),
             locations_json: QString::from("[]"),
+            formats_json: QString::from("[]"),
             running: false,
             exit_code: -1,
             status_text: QString::from("Ready"),
@@ -203,6 +208,9 @@ impl qobject::ArmController {
                     .output()
                     .map(|o| parser::parse_locations(&String::from_utf8_lossy(&o.stdout)))
                     .unwrap_or_default();
+                let formats = locator::load_formats(&info.path);
+                self.as_mut()
+                    .set_formats_json(QString::from(serde_json::to_string(&formats).unwrap_or_default()));
                 let max = locations.iter().map(|l| l.number).max();
                 self.as_mut().rust_mut().max_location = max.unwrap_or(args::DEFAULT_MAX_LOCATION);
                 self.as_mut().rust_mut().arm = Some(info.path.clone());
@@ -217,6 +225,7 @@ impl qobject::ArmController {
                 self.as_mut().set_arm_path(QString::default());
                 self.as_mut().set_arm_version(QString::default());
                 self.as_mut().set_locations_json(QString::from("[]"));
+                self.as_mut().set_formats_json(QString::from("[]"));
                 self.as_mut().set_arm_found(false);
             }
         }
