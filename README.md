@@ -24,7 +24,7 @@ The Flatpak can read and change music anywhere in your home folder and on drives
 
 ## What it does
 
-- **Builds the command for you.** Choose a file or folder (or drop one onto the window), then choose what to do:
+- **Builds the command for you.** Choose a file, or tick any number of folders in a folder tree (or drop them onto the window), then choose what to do:
   - check every file's ratings (`-c`)
   - list only files whose ratings disagree (`-cd`)
   - write ratings to another location (`-w`), optionally reading from one location only (`-sr`), either one location for all file types or a location per file type, saving to another folder (`-dd`/`-dr`), or as a test run (`-t`)
@@ -75,7 +75,7 @@ When running a build from a source checkout on Linux, run `scripts/install-deskt
 
 ### Packages
 
-[.github/workflows/build.yml](.github/workflows/build.yml) builds and tests on all three platforms, builds every package listed under [Installing](#installing), and installs and starts each Linux package and the MSI as a test. Pushing a tag `v<version>` also creates a draft GitHub release. The tag must match `Cargo.toml` and have a `<release>` entry in the metainfo file.
+[.github/workflows/build.yml](.github/workflows/build.yml) builds and tests on all three platforms, builds every package listed under [Installing](#installing), and installs and starts each Linux package and the MSI as a test. Pushing a tag `v<version>` also publishes a GitHub release with every package attached. The tag must match `Cargo.toml` and have a `<release>` entry in the metainfo file.
 
 To build them yourself:
 - **`.deb` / `.rpm`:** run `scripts/package-linux.sh deb|rpm` in a Debian 13 or Fedora 43 container. The comments at the top of the script give a `docker run` example. The script also installs the package and starts it headless as a test.
@@ -92,16 +92,17 @@ The app id `io.github.nirwin81.ArmGui` is used for the desktop file, icons, AppS
   - `src/runner.rs`: runs arm in the background
   - `src/locator.rs`: finds arm
   - `src/bridge.rs`: the `ArmController` QObject
+  - `src/cpp/foldertreemodel.*`: the folder tree with tickboxes used to choose source folders
   - `qml/`: the UI
 - Icons: `resources/arm-gui.png` (in-app logo and window icon) and `packaging/icons/` (`.png` for Linux, `.ico` embedded in the Windows exe, `.icns` for the macOS bundle) are generated from the logo artwork by `python3 scripts/make-icons.py <logo.png>` (needs Pillow).
 - Headless self-test and screenshot:
 
   ```
   QT_QPA_PLATFORM=offscreen ARM_GUI_SCREENSHOT=shot.png ARM_GUI_SOURCE=$PWD/tests/audio \
-    [ARM_GUI_MODE=cd|write] [ARM_GUI_TAB=0..3] [ARM_GUI_EXPAND=1] target/debug/arm-gui
+    [ARM_GUI_MODE=cd|write|folders] [ARM_GUI_TAB=0..3] [ARM_GUI_EXPAND=1] target/debug/arm-gui
   ```
 
-  This runs a check on the source, saves a screenshot of the window, and exits.
+  This runs a check on the source, saves a screenshot of the window, and exits. `ARM_GUI_SOURCE` may list several folders separated by `;`. `ARM_GUI_MODE=folders` captures the folder-tree dialog instead (its contents only, without the dialog's background).
 
 ## License
 

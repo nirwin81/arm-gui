@@ -56,7 +56,12 @@ Pane {
 
     // ---- option state -------------------------------------------------
     property bool sourceIsDir: settings.lastSourceIsDir
+    // The single file for -sf.
     property string sourcePath: settings.lastSource
+    // The folders for -sd (loaded from the settings on start).
+    property var sourceDirs: []
+    // Used by the screenshot self-test only.
+    readonly property Item folderDialogContent: folderTreeDialog.body
     // 0 = none, 1 = -c, 2 = -cd
     property int checkMode: settings.checkMode
     property bool writeEnabled: false
@@ -69,6 +74,7 @@ Pane {
     readonly property var options: ({
         sourceIsDir: sourceIsDir,
         sourcePath: sourcePath,
+        sourceDirs: sourceDirs,
         checkMode: ["none", "check", "checkDiff"][checkMode],
         write: writeEnabled ? writePicker.plan : null,
         only: onlyEnabled ? onlyPicker.plan : null,
@@ -85,11 +91,13 @@ Pane {
     readonly property bool canRun: !controller.running && preview.errors.length === 0
 
     onSourcePathChanged: settings.lastSource = sourcePath
+    onSourceDirsChanged: settings.lastSourceDirsJson = JSON.stringify(sourceDirs)
     onSourceIsDirChanged: settings.lastSourceIsDir = sourceIsDir
     onCheckModeChanged: settings.checkMode = checkMode
     onDestDirChanged: settings.lastDest = destDir
 
     Component.onCompleted: {
+        sourceDirs = loadSourceDirs()
         const w = loadPerType(settings.writePerTypeJson)
         writePicker.byFormat = w.byFormat
         writePicker.otherNumber = w.other
@@ -98,9 +106,31 @@ Pane {
         onlyPicker.otherNumber = o.other
     }
 
-    function setSource(path, isDir) {
-        sourceIsDir = isDir
+    // Saved folders, or the one folder saved by versions that had only one.
+    function loadSourceDirs() {
+        try {
+            const v = JSON.parse(settings.lastSourceDirsJson || "null")
+            if (Array.isArray(v))
+                return v.filter(p => typeof p === "string" && p !== "")
+        } catch (e) {
+        }
+        return settings.lastSourceIsDir && settings.lastSource !== "" ? [settings.lastSource] : []
+    }
+
+    function setSourceFile(path) {
+        sourceIsDir = false
         sourcePath = path
+    }
+
+    function setSourceDirs(paths) {
+        sourceIsDir = true
+        sourceDirs = paths.slice()
+    }
+
+    function removeSourceDir(i) {
+        const d = sourceDirs.slice()
+        d.splice(i, 1)
+        sourceDirs = d
     }
 
     function runNow() {
@@ -116,6 +146,7 @@ Pane {
     function applyTestMode(mode) {
         if (mode === "cd") checkMode = 2
         if (mode === "write") { checkMode = 0; writeEnabled = true; writePicker.perType = false; writePicker.allNumber = 6; testRun = true }
+        if (mode === "folders") folderTreeDialog.openWith(sourceDirs)
         if (mode === "inplace") { checkMode = 0; writeEnabled = true; writePicker.perType = false; writePicker.allNumber = 6; testRun = false }
     }
 
@@ -147,7 +178,7 @@ Pane {
                     anchors.fill: parent
                     RowLayout {
                         RadioButton {
-                            text: "Folder (searched recursively)"
+                            text: "Folders (searched recursively)"
                             checked: root.sourceIsDir
                             onToggled: root.sourceIsDir = true
                         }
@@ -157,22 +188,77 @@ Pane {
                             onToggled: root.sourceIsDir = false
                         }
                     }
+                    // ---- folders
+                    Frame {
+                        visible: root.sourceIsDir
+                        Layout.fillWidth: true
+                        padding: 4
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 0
+                            Label {
+                                visible: root.sourceDirs.length === 0
+                                Layout.fillWidth: true
+                                Layout.margins: 4
+                                text: "No folders chosen"
+                                opacity: 0.6
+                            }
+                            Repeater {
+                                model: root.sourceDirs
+                                RowLayout {
+                                    required property string modelData
+                                    required property int index
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 4
+                                        text: modelData
+                                        elide: Text.ElideMiddle
+                                        ToolTip.visible: tipArea.containsMouse && truncated
+                                        ToolTip.text: modelData
+                                        MouseArea {
+                                            id: tipArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            acceptedButtons: Qt.NoButton
+                                        }
+                                    }
+                                    ToolButton {
+                                        text: "✕"
+                                        implicitWidth: 28
+                                        implicitHeight: 28
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: "Remove this folder"
+                                        onClicked: root.removeSourceDir(index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Button {
+                        visible: root.sourceIsDir
+                        text: "Choose folders…"
+                        onClicked: folderTreeDialog.openWith(root.sourceDirs)
+                    }
+                    // ---- single file
                     RowLayout {
+                        visible: !root.sourceIsDir
                         TextField {
                             Layout.fillWidth: true
-                            placeholderText: root.sourceIsDir ? "Music folder…" : "Audio file…"
+                            placeholderText: "Audio file…"
                             text: root.sourcePath
                             onTextEdited: root.sourcePath = text
                             selectByMouse: true
                         }
                         Button {
                             text: "Browse…"
-                            onClicked: root.sourceIsDir ? root.openPicker(sourceFolderDialog, root.sourcePath, false)
-                                                       : root.openPicker(sourceFileDialog, root.sourcePath, true)
+                            onClicked: root.openPicker(sourceFileDialog, root.sourcePath, true)
                         }
                     }
                     Label {
-                        text: "Tip: you can also drop a file or folder onto the window."
+                        text: "Tip: you can also drop a file or folders onto the window."
                         opacity: 0.65
                         font.pixelSize: 11
                         wrapMode: Text.Wrap
@@ -396,16 +482,16 @@ Pane {
 
     }
 
-    FolderDialog {
-        id: sourceFolderDialog
-        title: "Choose a music folder"
-        onAccepted: root.setSource(root.controller.urlToPath(selectedFolder.toString()), true)
+    FolderTreeDialog {
+        id: folderTreeDialog
+        controller: root.controller
+        onChosen: function (paths) { root.setSourceDirs(paths) }
     }
     FileDialog {
         id: sourceFileDialog
         title: "Choose an audio file"
         nameFilters: ["Audio files (*.mp3 *.flac *.ogg *.oga *.opus *.spx *.m4a *.mp4 *.aac *.ape *.wv *.mpc *.wav *.aif *.aiff)", "All files (*)"]
-        onAccepted: root.setSource(root.controller.urlToPath(selectedFile.toString()), false)
+        onAccepted: root.setSourceFile(root.controller.urlToPath(selectedFile.toString()))
     }
     FolderDialog {
         id: destFolderDialog
@@ -420,16 +506,45 @@ Pane {
         modal: true
         width: Math.min(520, parent ? parent.width - 40 : 520)
         title: "Change original files?"
+        // Size from the layout explicitly (the implicit size from a single
+        // child did not track the wrapped text), and never taller than the
+        // window: when space runs out the path list below gives way.
+        contentHeight: confirmLayout.implicitHeight
+        height: Math.min(implicitHeight, parent ? parent.height - 40 : implicitHeight)
 
         ColumnLayout {
-            width: confirmDialog.availableWidth
+            id: confirmLayout
+            anchors.fill: parent
             spacing: 16
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: "This run writes ratings directly into your original files"
-                      + (root.sourceIsDir ? " in\n" + root.sourcePath + " and every folder below it." : ":\n" + root.sourcePath)
-                      + "\n\narm checks each file after writing and restores it if the check fails, "
+                      + (!root.sourceIsDir ? ":"
+                         : root.sourceDirs.length === 1 ? " in this folder and every folder below it:"
+                         : " in these folders and every folder below them:")
+            }
+            // The path list can be long (many folders picked), so it scrolls
+            // instead of pushing the dialog past the window edge.
+            ScrollView {
+                id: confirmPathsScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: confirmPathsLabel.implicitHeight
+                Layout.minimumHeight: Math.min(confirmPathsLabel.implicitHeight, 60)
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                Label {
+                    id: confirmPathsLabel
+                    width: confirmPathsScroll.availableWidth
+                    wrapMode: Text.WrapAnywhere
+                    text: root.sourceIsDir ? root.sourceDirs.join("\n") : root.sourcePath
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "arm checks each file after writing and restores it if the check fails, "
                       + "but you may want to do a test run first, or save the changed files to another folder."
             }
             RowLayout {

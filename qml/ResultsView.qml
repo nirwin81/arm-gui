@@ -8,13 +8,30 @@ Pane {
 
     property var report: null
     property bool running: false
-    // When set, paths below this folder are shown relative to it.
-    property string rootPath: ""
+    // Paths below these folders are shown relative to them: to the folder
+    // itself when there is one, else starting with its name.
+    property var rootPaths: []
+
+    // For comparing paths: one kind of separator, and on Windows one case.
+    // The folders come from the folder tree with "/", while arm may print
+    // "\" on Windows.
+    function comparable(path) {
+        const p = path.replace(/\\/g, "/")
+        const folded = Qt.platform.os === "windows" ? p.toLowerCase() : p
+        // Positions must still match the original path to cut it.
+        return folded.length === p.length ? folded : p
+    }
 
     function displayPath(p) {
-        let r = rootPath.replace(/[\\/]+$/, "")
-        if (r !== "" && p.length > r.length && p.startsWith(r) && "/\\".indexOf(p[r.length]) >= 0)
-            return p.substring(r.length + 1)
+        const q = comparable(p)
+        for (const root of rootPaths) {
+            const r = comparable(root).replace(/\/+$/, "")
+            if (r === "" || q.length <= r.length || !q.startsWith(r) || q[r.length] !== "/")
+                continue
+            if (rootPaths.length === 1)
+                return p.substring(r.length + 1)
+            return p.substring(r.lastIndexOf("/") + 1)
+        }
         return p
     }
 
@@ -27,7 +44,10 @@ Pane {
         { label: "All files", test: f => true },
         { label: "Ratings differ", test: f => f.differs },
         { label: "Has a rating", test: f => f.ratings.length > 0 },
-        { label: "No rating", test: f => f.status === "unrated" },
+        // By ratings, not status: in a write run an unrated file's status
+        // becomes "skipped". Unreadable files show no ratings only because
+        // they could not be read.
+        { label: "No rating", test: f => f.ratings.length === 0 && f.status !== "error" },
         { label: "Written / would write", test: f => f.status === "written" || f.status === "wouldWrite" },
         { label: "Already up to date", test: f => f.status === "upToDate" },
         { label: "Skipped", test: f => f.status === "skipped" },

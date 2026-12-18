@@ -11,6 +11,7 @@ const QML_FILES: &[&str] = &[
     "qml/StatusBanner.qml",
     "qml/Badge.qml",
     "qml/LocationPicker.qml",
+    "qml/FolderTreeDialog.qml",
 ];
 
 fn main() {
@@ -31,6 +32,8 @@ fn main() {
         .qt_module("Widgets")
         .files(["src/bridge.rs"])
         .cpp_file("src/cpp/application.cpp")
+        // FolderTreeModel: moc'd and registered in the ArmGui QML module.
+        .cpp_files(["src/cpp/foldertreemodel.h", "src/cpp/foldertreemodel.cpp"])
         // Available as qrc:/qt/qml/ArmGui/resources/arm-gui.png
         .qrc_resources(QML_FILES.iter().copied().chain(["resources/arm-gui.png"]).collect::<Vec<_>>())
         .build();

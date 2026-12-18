@@ -16,8 +16,8 @@ ApplicationWindow {
     readonly property string monoFont: Qt.platform.os === "windows" ? "Consolas"
                                      : Qt.platform.os === "osx" ? "Menlo" : "monospace"
     property var report: null
-    // Source folder of the current results, used to show relative paths.
-    property string runRoot: ""
+    // Source folders of the current results, used to show relative paths.
+    property var runRoots: []
 
     Settings {
         id: settings
@@ -25,6 +25,8 @@ ApplicationWindow {
         property string armPath: ""
         property string lastSource: ""
         property bool lastSourceIsDir: true
+        // JSON list of the source folders.
+        property string lastSourceDirsJson: ""
         property string lastDest: ""
         property int checkMode: 1
         // Per-file-type locations for -w and -sr: {byFormat: {Mpeg: 1, ...}, other: N}.
@@ -44,7 +46,7 @@ ApplicationWindow {
         target: arm
         function onRunStarted() {
             win.report = null
-            win.runRoot = options.sourceIsDir ? options.sourcePath : ""
+            win.runRoots = options.sourceIsDir ? options.sourceDirs.slice() : []
             rawView.clear()
             tabs.currentIndex = 2
         }
@@ -163,7 +165,7 @@ ApplicationWindow {
                     ResultsView {
                         id: resultsView
                         report: win.report
-                        rootPath: win.runRoot
+                        rootPaths: win.runRoots
                         running: arm.running
                     }
                     SummaryView {
@@ -183,7 +185,7 @@ ApplicationWindow {
         }
     }
 
-    // Drop a file or folder anywhere to use it as the source.
+    // Drop a file, or one or more folders, anywhere to use them as the source.
     DropArea {
         anchors.fill: parent
         keys: ["text/uri-list"]
@@ -193,8 +195,12 @@ ApplicationWindow {
         onDropped: function (drop) {
             if (!drop.hasUrls || drop.urls.length === 0)
                 return
-            const path = arm.urlToPath(drop.urls[0].toString())
-            options.setSource(path, arm.isDir(path))
+            const paths = drop.urls.map(u => arm.urlToPath(u.toString()))
+            const dirs = paths.filter(p => arm.isDir(p))
+            if (dirs.length > 0)
+                options.setSourceDirs(dirs)
+            else
+                options.setSourceFile(paths[0])
             drop.accept()
         }
         Rectangle {
@@ -205,7 +211,7 @@ ApplicationWindow {
             border.width: 3
             Label {
                 anchors.centerIn: parent
-                text: "Drop a file or folder to use it as the source"
+                text: "Drop a file or folders to use as the source"
                 font.pixelSize: 20
                 color: "#2a7fd4"
             }
@@ -218,7 +224,7 @@ ApplicationWindow {
         settings: settings
     }
 
-    // Offscreen self-test: ARM_GUI_SCREENSHOT=out.png [ARM_GUI_SOURCE=dir]
+    // Offscreen self-test: ARM_GUI_SCREENSHOT=out.png [ARM_GUI_SOURCE=dir[;dir…]|file]
     // [ARM_GUI_TAB=n] runs a check, captures the window and quits.
     Timer {
         id: selfTest
@@ -228,8 +234,12 @@ ApplicationWindow {
         function start(p) {
             path = p
             const src = arm.env("ARM_GUI_SOURCE")
-            if (src !== "")
-                options.setSource(src, arm.isDir(src))
+            if (src !== "") {
+                if (arm.isDir(src.split(";")[0]))
+                    options.setSourceDirs(src.split(";"))
+                else
+                    options.setSourceFile(src)
+            }
             const mode = arm.env("ARM_GUI_MODE")
             if (mode !== "")
                 options.applyTestMode(mode)
@@ -253,7 +263,8 @@ ApplicationWindow {
             if (arm.env("ARM_GUI_EXPAND") !== "")
                 resultsView.expandAll()
             Qt.callLater(function () {
-                rootLayout.grabToImage(function (img) {
+                const target = arm.env("ARM_GUI_MODE") === "folders" ? options.folderDialogContent : rootLayout
+                target.grabToImage(function (img) {
                     // Written to <screenshot>.txt as well as logged: some Qt
                     // builds send log output to journald instead of stderr.
                     const status = "selftest: armFound=" + arm.armFound + " armPath=" + arm.armPath

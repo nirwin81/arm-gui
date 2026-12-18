@@ -3,6 +3,7 @@
 //! run instead of as a usage error.
 
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 /// Highest rating-location number used when `arm -l` could not be read.
 pub const DEFAULT_MAX_LOCATION: u32 = 18;
@@ -101,9 +102,12 @@ impl LocationPlan {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunOptions {
-    /// `true` for `-sd`, `false` for `-sf`.
+    /// `true` for `-sd` (`source_dirs`), `false` for `-sf` (`source_path`).
     pub source_is_dir: bool,
+    /// The file for `-sf`.
     pub source_path: String,
+    /// The folders for `-sd`, passed to `arm` joined with `;`.
+    pub source_dirs: Vec<String>,
     pub check_mode: CheckMode,
     /// `-w <plan>` when set.
     pub write: Option<LocationPlan>,
@@ -123,8 +127,68 @@ impl RunOptions {
         (!d.is_empty()).then_some(d)
     }
 
-    fn source(&self) -> &str {
+    fn source_file(&self) -> &str {
         self.source_path.trim()
+    }
+
+    fn source_dirs(&self) -> Vec<&str> {
+        self.source_dirs.iter().map(|d| d.trim()).filter(|d| !d.is_empty()).collect()
+    }
+
+    fn validate_source(&self, errs: &mut Vec<String>) {
+        if !self.source_is_dir {
+            let src = self.source_file();
+            if src.is_empty() {
+                errs.push("Choose a source file.".into());
+            } else if !std::path::Path::new(src).is_file() {
+                errs.push("The source file does not exist.".into());
+            }
+            return;
+        }
+        let dirs = self.source_dirs();
+        if dirs.is_empty() {
+            errs.push("Choose a source folder.".into());
+        }
+        for d in &dirs {
+            if d.contains(SOURCE_DIR_SEPARATOR) {
+                errs.push(format!("arm can't search a folder whose path contains ';': {d}"));
+            } else if !std::path::Path::new(d).is_dir() {
+                errs.push(if dirs.len() == 1 {
+                    "The source folder does not exist.".into()
+                } else {
+                    format!("The source folder {d} does not exist.")
+                });
+            }
+        }
+        // Each folder is searched recursively, so one inside another would
+        // be searched twice. Paths sort by component, so every folder comes
+        // straight after the folder it is in (or its duplicate): one pass
+        // over the sorted list finds them, even for thousands of folders.
+        let mut resolved: Vec<(PathBuf, &str)> = dirs.iter().map(|d| (resolve(d), *d)).collect();
+        resolved.sort();
+        let mut outer: Option<&(PathBuf, &str)> = None;
+        for entry in &resolved {
+            match outer {
+                Some((o, _)) if *o == entry.0 => {
+                    errs.push(format!("The source folder {} is chosen twice.", entry.1));
+                }
+                Some((o, name)) if entry.0.starts_with(o) => {
+                    errs.push(format!(
+                        "The source folder {} is inside {name}, which is already searched.",
+                        entry.1
+                    ));
+                }
+                _ => outer = Some(entry),
+            }
+        }
+
+        let len = arg_len(&dirs.join(SOURCE_DIR_SEPARATOR));
+        if len > MAX_SOURCE_DIRS_LEN {
+            errs.push(format!(
+                "The chosen folders' paths are too long to pass to arm together ({len} characters; the \
+                 limit is {MAX_SOURCE_DIRS_LEN}). Choose fewer folders, or tick a folder that holds them instead."
+            ));
+        }
     }
 
     fn writing(&self) -> bool {
@@ -141,20 +205,7 @@ impl RunOptions {
     /// by `arm -l`.
     pub fn validate(&self, max_location: u32) -> Vec<String> {
         let mut errs = Vec::new();
-        let src = self.source();
-        if src.is_empty() {
-            errs.push(format!(
-                "Choose a source {}.",
-                if self.source_is_dir { "folder" } else { "file" }
-            ));
-        } else {
-            let p = std::path::Path::new(src);
-            if self.source_is_dir && !p.is_dir() {
-                errs.push("The source folder does not exist.".into());
-            } else if !self.source_is_dir && !p.is_file() {
-                errs.push("The source file does not exist.".into());
-            }
-        }
+        self.validate_source(&mut errs);
         if self.check_mode == CheckMode::None && !self.writing() {
             errs.push("Choose an action: check, check differences, or write.".into());
         }
@@ -184,9 +235,10 @@ impl RunOptions {
         if self.replace_existing && self.dest().is_none() {
             errs.push("\"Replace existing files\" needs a destination folder.".into());
         }
-        if let (Some(dest), false) = (self.dest(), src.is_empty()) {
-            if self.source_is_dir && same_path(dest, src) {
-                errs.push("The destination folder must not be the source folder.".into());
+        if let Some(dest) = self.dest() {
+            let dest = resolve(dest);
+            if self.source_is_dir && self.source_dirs().iter().any(|d| resolve(d) == dest) {
+                errs.push("The destination folder must not be a source folder.".into());
             }
         }
         errs
@@ -195,8 +247,13 @@ impl RunOptions {
     /// The argument list (without the program name).
     pub fn to_args(&self) -> Vec<String> {
         let mut a: Vec<String> = Vec::new();
-        a.push(if self.source_is_dir { "-sd" } else { "-sf" }.into());
-        a.push(self.source().into());
+        if self.source_is_dir {
+            a.push("-sd".into());
+            a.push(self.source_dirs().join(SOURCE_DIR_SEPARATOR));
+        } else {
+            a.push("-sf".into());
+            a.push(self.source_file().into());
+        }
         match self.check_mode {
             CheckMode::None => {}
             CheckMode::Check => a.push("-c".into()),
@@ -258,11 +315,29 @@ fn same_read_and_write(w: &LocationPlan, o: &LocationPlan, errs: &mut Vec<String
     }
 }
 
-fn same_path(a: &str, b: &str) -> bool {
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
-        (Ok(x), Ok(y)) => x == y,
-        _ => std::path::Path::new(a) == std::path::Path::new(b),
+/// What `arm -sd` separates several folders with.
+const SOURCE_DIR_SEPARATOR: &str = ";";
+
+/// Longest `-sd` value that can be passed to arm: about 1 KiB under the
+/// operating system's limit, leaving room for the program path and the other
+/// arguments. Windows limits the whole command line to 32767 UTF-16 units;
+/// Linux limits one argument to 128 KiB (macOS's limit, 1 MiB for all of
+/// them, is larger).
+const MAX_SOURCE_DIRS_LEN: usize = if cfg!(windows) { 31_744 } else { 130_048 };
+
+/// An argument's length in the units its limit is counted in.
+fn arg_len(s: &str) -> usize {
+    if cfg!(windows) {
+        s.encode_utf16().count()
+    } else {
+        s.len()
     }
+}
+
+/// The path with links resolved, or as given when it can't be (it doesn't
+/// exist), for comparing paths.
+fn resolve(p: &str) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p))
 }
 
 /// Quote one argument for display in a shell-like command preview.
@@ -301,7 +376,7 @@ mod tests {
     fn base() -> RunOptions {
         RunOptions {
             source_is_dir: true,
-            source_path: audio_dir(),
+            source_dirs: vec![audio_dir()],
             check_mode: CheckMode::Check,
             ..Default::default()
         }
@@ -329,10 +404,52 @@ mod tests {
     #[test]
     fn source_kind_must_match() {
         let mut o = base();
-        o.source_is_dir = false; // a dir given as file
+        o.source_is_dir = false;
+        o.source_path = audio_dir(); // a dir given as file
         assert_eq!(o.validate(18).len(), 1);
         o.source_path = String::new();
         assert!(o.validate(18)[0].contains("Choose a source file"));
+        o.source_is_dir = true;
+        o.source_dirs = vec![" ".into()];
+        assert!(o.validate(18)[0].contains("Choose a source folder"));
+    }
+
+    #[test]
+    fn several_source_dirs() {
+        let mut o = base();
+        let (a, b) = (format!("{}/A", audio_dir()), format!("{}/B", audio_dir()));
+        o.source_dirs = vec![a.clone(), format!(" {b} ")];
+        assert!(o.validate(18).is_empty());
+        assert_eq!(o.to_args()[..2], ["-sd".to_string(), format!("{a};{b}")]);
+        // Nested, repeated and missing folders.
+        o.source_dirs = vec![audio_dir(), a.clone()];
+        assert!(o.validate(18)[0].contains("is inside"));
+        o.source_dirs = vec![a.clone(), a.clone()];
+        assert!(o.validate(18)[0].contains("chosen twice"));
+        o.source_dirs = vec![a.clone(), format!("{}/gone", audio_dir())];
+        assert!(o.validate(18)[0].contains("/gone does not exist"));
+        o.source_dirs = vec![a, "/x;y".into()];
+        assert!(o.validate(18)[0].contains("contains ';'"));
+    }
+
+    #[test]
+    fn many_source_dirs() {
+        let mut o = base();
+        let (a, b) = (format!("{}/A", audio_dir()), format!("{}/B", audio_dir()));
+        // A folder inside another is found wherever it is in the list.
+        o.source_dirs = vec![b.clone(), audio_dir(), a.clone()];
+        let errs = o.validate(18);
+        assert_eq!(errs.iter().filter(|e| e.contains("is inside")).count(), 2, "{errs:?}");
+
+        // Thousands of folders are checked quickly, and a list too long for
+        // one argument is refused.
+        o.source_dirs = (0..20_000).map(|i| format!("/no/such/folder/number/{i:05}")).collect();
+        let started = std::time::Instant::now();
+        let errs = o.validate(18);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        assert!(errs.last().unwrap().contains("too long"), "{:?}", errs.last());
+        o.source_dirs = vec![a, b];
+        assert!(!o.validate(18).iter().any(|e| e.contains("too long")));
     }
 
     #[test]
@@ -403,7 +520,7 @@ mod tests {
         let mut o = base();
         o.write = Some(LocationPlan::all(1));
         o.dest_dir = audio_dir();
-        assert!(o.validate(18).iter().any(|e| e.contains("must not be the source")));
+        assert!(o.validate(18).iter().any(|e| e.contains("must not be a source folder")));
     }
 
     #[test]
@@ -427,9 +544,10 @@ mod tests {
     #[test]
     fn json_from_qml() {
         let o: RunOptions = serde_json::from_str(
-            r#"{"sourceIsDir":true,"sourcePath":"/m","checkMode":"checkDiff","write":{"byType":[],"other":4},"only":null,"testRun":true}"#,
+            r#"{"sourceIsDir":true,"sourceDirs":["/m","/n"],"checkMode":"checkDiff","write":{"byType":[],"other":4},"only":null,"testRun":true}"#,
         )
         .unwrap();
+        assert_eq!(o.source_dirs, ["/m", "/n"]);
         assert_eq!(o.check_mode, CheckMode::CheckDiff);
         assert_eq!(o.write, Some(LocationPlan::all(4)));
         assert_eq!(o.only, None);
