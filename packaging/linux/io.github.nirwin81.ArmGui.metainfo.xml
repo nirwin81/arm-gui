@@ -80,6 +80,13 @@
   </keywords>
 
   <releases>
+    <release version="0.1.2" date="2026-12-18">
+      <description>
+        <p>Several source folders can be chosen at once.</p>
+        <p>Filtering results now shows entries with no rating.</p>
+        <p>Bundles arm 0.1.2.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-07">
       <description>
         <p>Ratings can be written to, and read from, a different location for each file type.</p>
