@@ -2,6 +2,7 @@
 
 #include <QtGui/QIcon>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QStyleFactory>
 
 #include <memory>
 #include <string>
@@ -25,6 +26,12 @@ void arm_gui_create_application(rust::Slice<const rust::String> args, rust::Str 
     g_argc = static_cast<int>(g_args.size());
 
     g_app = std::make_unique<QApplication>(g_argc, g_argv.data());
+#ifdef Q_OS_WIN
+    // The windowsvista widget style forces a light palette, which Qt Quick
+    // Controls inherit. Fusion lets Qt apply Windows' dark palette instead.
+    if (qEnvironmentVariableIsEmpty("QT_STYLE_OVERRIDE"))
+        QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+#endif
     QApplication::setOrganizationName(QStringLiteral("arm"));
     QApplication::setApplicationName(QStringLiteral("arm-gui"));
     QApplication::setApplicationVersion(QString::fromUtf8(version.data(), static_cast<qsizetype>(version.size())));

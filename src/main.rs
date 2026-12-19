@@ -10,9 +10,12 @@ mod runner;
 use cxx_qt_lib::{QQmlApplicationEngine, QUrl};
 
 fn main() {
-    // Fusion looks consistent and follows light/dark palettes on Linux; on
-    // Windows and macOS Qt's native styles are used unless overridden.
-    if cfg!(target_os = "linux") && std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
+    // Fusion looks consistent and follows the system's light/dark palette.
+    // Qt's native Windows style is always light, so Fusion is used there too;
+    // macOS keeps its native style, which already follows dark mode.
+    if cfg!(any(target_os = "linux", windows))
+        && std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none()
+    {
         std::env::set_var("QT_QUICK_CONTROLS_STYLE", "Fusion");
     }
 
